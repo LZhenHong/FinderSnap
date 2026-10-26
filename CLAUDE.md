@@ -85,7 +85,7 @@ Source files are in `FinderSnap/FinderSnap/FinderSnap/`:
 
 ## Requirements
 
-- macOS 14.0+ (deployment target)
+- macOS 26.0+ (deployment target)
 - Accessibility permission required (prompts user on first launch)
 
 ## Localization

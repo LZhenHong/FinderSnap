@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/LZhenHong/FinderSnap/releases/latest"><img src="https://img.shields.io/github/v/release/LZhenHong/FinderSnap?label=Release" alt="Release"></a>
-  <img src="https://img.shields.io/badge/Platform-macOS%2014.0+-blue.svg" alt="Platform">
+  <img src="https://img.shields.io/badge/Platform-macOS%2026.0+-blue.svg" alt="Platform">
   <img src="https://img.shields.io/badge/Swift-5.0-orange.svg" alt="Swift">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License"></a>
 </p>
@@ -27,7 +27,7 @@
 
 ## Requirements
 
-- macOS 14.0 (Sonoma) or later
+- macOS 26.0 or later
 - Accessibility permission (prompted on first launch)
 
 ## Installation
@@ -73,8 +73,8 @@ Alternatively, build from source to run your own copy.
 
 ### Prerequisites
 
-- Xcode 15.0+
-- macOS 14.0+
+- Xcode 26.0+
+- macOS 26.0+
 
 ### Build & Run
 
