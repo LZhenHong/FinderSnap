@@ -57,7 +57,7 @@ private extension FinderWindowFixer {
       return
     }
 
-    animateWindow(window, to: targetFrame)
+    animateWindow(window, to: targetFrame, changePosition: changePosition)
   }
 }
 
@@ -74,10 +74,18 @@ private extension FinderWindowFixer {
       return nil
     }
 
+    let visibleFrame = targetVisibleFrame()
+
     // Determine target size
     let targetSize: CGSize
     if shouldResize {
-      targetSize = state.windowSize
+      let configuredSize = state.windowSize
+      targetSize = visibleFrame.map {
+        CGSize(
+          width: min(configuredSize.width, $0.width),
+          height: min(configuredSize.height, $0.height)
+        )
+      } ?? configuredSize
     } else if let currentSize = window.getSize() {
       targetSize = currentSize
     } else {
@@ -86,8 +94,8 @@ private extension FinderWindowFixer {
 
     // Determine target position
     let targetPosition: CGPoint
-    if shouldChangePosition, let position = calculateWindowPosition(for: targetSize) {
-      targetPosition = position
+    if shouldChangePosition, let visibleFrame {
+      targetPosition = calculatePositionInFrame(visibleFrame, windowSize: targetSize)
     } else if let currentPosition = window.getPosition() {
       targetPosition = currentPosition
     } else {
@@ -98,14 +106,16 @@ private extension FinderWindowFixer {
   }
 
   static func calculateWindowPosition(for windowSize: CGSize) -> CGPoint? {
+    guard let visibleFrame = targetVisibleFrame() else { return nil }
+    return calculatePositionInFrame(visibleFrame, windowSize: windowSize)
+  }
+
+  static func targetVisibleFrame() -> CGRect? {
     let targetScreen = resolveTargetScreen()
     let mainScreen = NSScreen.screens.first
 
     guard let targetScreen, let mainScreen else { return nil }
-
-    let visibleFrame = targetScreen.visibleFrame.toAccessibilityCoordinates(relativeTo: mainScreen.frame)
-
-    return calculatePositionInFrame(visibleFrame, windowSize: windowSize)
+    return targetScreen.visibleFrame.toAccessibilityCoordinates(relativeTo: mainScreen.frame)
   }
 
   static func resolveTargetScreen() -> NSScreen? {
@@ -130,11 +140,18 @@ private extension FinderWindowFixer {
 // MARK: - Window Animation
 
 private extension FinderWindowFixer {
-  static func animateWindow(_ window: AXUIElement, to targetFrame: CGRect) {
-    // Check if animation is disabled
+  static func animateWindow(_ window: AXUIElement, to targetFrame: CGRect, changePosition: Bool) {
+    let finalPosition: (CGSize) -> CGPoint = { actualSize in
+      guard changePosition, AppState.shared.placeWindow,
+            let position = calculateWindowPosition(for: actualSize)
+      else {
+        return targetFrame.origin
+      }
+      return position
+    }
+
     guard AppState.shared.enableAnimation else {
-      window.setPosition(targetFrame.origin)
-      window.setSize(targetFrame.size)
+      window.setSizeAndPosition(targetFrame.size, positionForActualSize: finalPosition)
       return
     }
 
@@ -142,8 +159,7 @@ private extension FinderWindowFixer {
           let currentSize = window.getSize()
     else {
       // Fallback: set directly without animation
-      window.setPosition(targetFrame.origin)
-      window.setSize(targetFrame.size)
+      window.setSizeAndPosition(targetFrame.size, positionForActualSize: finalPosition)
       return
     }
 
@@ -152,7 +168,8 @@ private extension FinderWindowFixer {
       window: window,
       from: startFrame,
       to: targetFrame,
-      duration: AppState.shared.animationDuration
+      duration: AppState.shared.animationDuration,
+      finalPosition: finalPosition
     )
     animator.start()
   }

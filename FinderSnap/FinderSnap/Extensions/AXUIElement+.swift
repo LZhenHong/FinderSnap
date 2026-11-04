@@ -59,6 +59,13 @@ extension AXUIElement {
     setAttribute(.position, value: value)
   }
 
+  func setSizeAndPosition(_ size: CGSize, positionForActualSize: @escaping (CGSize) -> CGPoint) {
+    setSize(size)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+      self.setPosition(positionForActualSize(self.getSize() ?? size))
+    }
+  }
+
   func getSize() -> CGSize? {
     guard let value: AXValue = getAttribute(.size) else { return nil }
     var size = CGSize.zero

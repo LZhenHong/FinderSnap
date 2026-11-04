@@ -17,6 +17,7 @@ final class WindowAnimator {
   private let startFrame: CGRect
   private let targetFrame: CGRect
   private let duration: TimeInterval
+  private let finalPosition: (CGSize) -> CGPoint
 
   private var displayLink: CVDisplayLink?
   private var startTime: CFTimeInterval = 0
@@ -28,12 +29,14 @@ final class WindowAnimator {
     window: AXUIElement,
     from startFrame: CGRect,
     to targetFrame: CGRect,
-    duration: TimeInterval = 0.25
+    duration: TimeInterval = 0.25,
+    finalPosition: @escaping (CGSize) -> CGPoint
   ) {
     self.window = window
     self.startFrame = startFrame
     self.targetFrame = targetFrame
     self.duration = duration
+    self.finalPosition = finalPosition
   }
 
   // MARK: - Public Methods
@@ -85,7 +88,7 @@ private extension WindowAnimator {
     let interpolatedFrame = interpolateFrame(progress: easedProgress)
 
     DispatchQueue.main.async { [weak self] in
-      guard let self else { return }
+      guard let self, displayLink != nil else { return }
       window.setSize(interpolatedFrame.size)
       window.setPosition(interpolatedFrame.origin)
 
@@ -110,8 +113,7 @@ private extension WindowAnimator {
   }
 
   func applyFinalFrame() {
-    window.setSize(targetFrame.size)
-    window.setPosition(targetFrame.origin)
+    window.setSizeAndPosition(targetFrame.size, positionForActualSize: finalPosition)
   }
 }
 
