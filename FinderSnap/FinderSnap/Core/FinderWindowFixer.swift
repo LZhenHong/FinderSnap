@@ -150,7 +150,9 @@ private extension FinderWindowFixer {
       return position
     }
 
-    guard AppState.shared.enableAnimation else {
+    let shouldAnimate = AppState.shared.enableAnimation &&
+      (!AppState.shared.resizeWindow || targetFrame.size == AppState.shared.windowSize)
+    guard shouldAnimate else {
       window.setSizeAndPosition(targetFrame.size, positionForActualSize: finalPosition)
       return
     }

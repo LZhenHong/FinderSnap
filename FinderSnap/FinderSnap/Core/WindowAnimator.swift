@@ -9,7 +9,7 @@ import Cocoa
 
 // MARK: - WindowAnimator
 
-/// Animates window frame changes using CVDisplayLink for smooth, vsync-synchronized animation.
+/// Animates window frame changes using a dispatch timer.
 final class WindowAnimator {
   // MARK: - Properties
 
@@ -19,7 +19,8 @@ final class WindowAnimator {
   private let duration: TimeInterval
   private let finalPosition: (CGSize) -> CGPoint
 
-  private var displayLink: CVDisplayLink?
+  private let animationQueue = DispatchQueue(label: "com.lzhlovesjyq.FinderSnap.WindowAnimator")
+  private var timer: DispatchSourceTimer?
   private var startTime: CFTimeInterval = 0
   private var retainedSelf: Unmanaged<WindowAnimator>?
 
@@ -42,67 +43,45 @@ final class WindowAnimator {
   // MARK: - Public Methods
 
   func start() {
-    guard retainedSelf == nil else { return }
+    guard timer == nil else { return }
 
-    var displayLink: CVDisplayLink?
-    CVDisplayLinkCreateWithActiveCGDisplays(&displayLink)
-
-    guard let displayLink else {
-      applyFinalFrame()
-      return
-    }
-
-    self.displayLink = displayLink
     startTime = CACurrentMediaTime()
 
     // Retain self for the duration of the animation
     retainedSelf = Unmanaged.passRetained(self)
 
-    let callback: CVDisplayLinkOutputCallback = { _, _, _, _, _, context in
-      guard let context else { return kCVReturnSuccess }
-      let animator = Unmanaged<WindowAnimator>.fromOpaque(context).takeUnretainedValue()
-      animator.handleDisplayLinkCallback()
-      return kCVReturnSuccess
+    let timer = DispatchSource.makeTimerSource(queue: animationQueue)
+    timer.schedule(deadline: .now(), repeating: 1.0 / 60.0)
+    timer.setEventHandler { [weak self] in
+      self?.handleTimer()
     }
-
-    CVDisplayLinkSetOutputCallback(displayLink, callback, retainedSelf?.toOpaque())
-    guard CVDisplayLinkStart(displayLink) == kCVReturnSuccess else {
-      stop()
-      return
-    }
-
-    DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
-      self?.stop()
-    }
+    self.timer = timer
+    timer.resume()
   }
 }
 
 // MARK: - Animation Logic
 
 private extension WindowAnimator {
-  func handleDisplayLinkCallback() {
+  func handleTimer() {
     let elapsed = CACurrentMediaTime() - startTime
     let progress = min(elapsed / duration, 1.0)
     let easedProgress = easeOutCubic(progress)
 
     let interpolatedFrame = interpolateFrame(progress: easedProgress)
+    window.setSize(interpolatedFrame.size)
+    window.setPosition(interpolatedFrame.origin)
 
-    DispatchQueue.main.async { [weak self] in
-      guard let self, displayLink != nil else { return }
-      window.setSize(interpolatedFrame.size)
-      window.setPosition(interpolatedFrame.origin)
-
-      if progress >= 1.0 {
-        stop()
-      }
+    if progress >= 1.0 {
+      stop()
     }
   }
 
   func stop() {
-    guard let displayLink else { return }
+    guard let timer else { return }
 
-    CVDisplayLinkStop(displayLink)
-    self.displayLink = nil
+    timer.cancel()
+    self.timer = nil
 
     // Ensure final frame is exact
     applyFinalFrame()
