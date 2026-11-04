@@ -63,7 +63,14 @@ final class WindowAnimator {
     }
 
     CVDisplayLinkSetOutputCallback(displayLink, callback, retainedSelf?.toOpaque())
-    CVDisplayLinkStart(displayLink)
+    guard CVDisplayLinkStart(displayLink) == kCVReturnSuccess else {
+      stop()
+      return
+    }
+
+    DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
+      self?.stop()
+    }
   }
 }
 
