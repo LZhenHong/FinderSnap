@@ -9,6 +9,10 @@ import Cocoa
 
 // MARK: - Attribute Access
 
+extension NSAccessibility.Attribute {
+  static let enhancedUserInterface = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+}
+
 extension AXUIElement {
   func getAttribute<T>(_ attribute: NSAccessibility.Attribute) -> T? {
     var value: CFTypeRef?
@@ -44,6 +48,51 @@ extension AXUIElement {
   }
 }
 
+// MARK: - Enhanced User Interface
+
+private let enhancedUserInterfaceLock = NSLock()
+private var enhancedUserInterfaceSessions: [pid_t: (application: AXUIElement, count: Int, restore: Bool)] = [:]
+
+extension AXUIElement {
+  func suspendEnhancedUserInterface() -> (() -> Void)? {
+    var pid = pid_t(0)
+    guard AXUIElementGetPid(self, &pid) == .success else { return nil }
+
+    enhancedUserInterfaceLock.lock()
+    if var session = enhancedUserInterfaceSessions[pid] {
+      session.count += 1
+      enhancedUserInterfaceSessions[pid] = session
+    } else {
+      let application = AXUIElementCreateApplication(pid)
+      let wasEnabled: Bool? = application.getAttribute(.enhancedUserInterface)
+      enhancedUserInterfaceSessions[pid] = (application, 1, wasEnabled == true)
+      if wasEnabled == true {
+        application.setAttribute(.enhancedUserInterface, value: kCFBooleanFalse)
+      }
+    }
+    enhancedUserInterfaceLock.unlock()
+
+    return {
+      enhancedUserInterfaceLock.lock()
+      guard var session = enhancedUserInterfaceSessions[pid] else {
+        enhancedUserInterfaceLock.unlock()
+        return
+      }
+
+      session.count -= 1
+      if session.count == 0 {
+        if session.restore {
+          session.application.setAttribute(.enhancedUserInterface, value: kCFBooleanTrue)
+        }
+        enhancedUserInterfaceSessions.removeValue(forKey: pid)
+      } else {
+        enhancedUserInterfaceSessions[pid] = session
+      }
+      enhancedUserInterfaceLock.unlock()
+    }
+  }
+}
+
 // MARK: - Window Operations
 
 extension AXUIElement {
@@ -59,11 +108,65 @@ extension AXUIElement {
     setAttribute(.position, value: value)
   }
 
-  func setSizeAndPosition(_ size: CGSize, positionForActualSize: @escaping (CGSize) -> CGPoint) {
-    setSize(size)
-    DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.05) {
-      self.setPosition(positionForActualSize(self.getSize() ?? size))
+  func setSizeAndPosition(
+    _ size: CGSize,
+    positionForActualSize: @escaping (CGSize) -> CGPoint,
+    completion: (() -> Void)? = nil
+  ) {
+    if let currentSize = getSize(), let currentPosition = getPosition(),
+       sizeMatches(currentSize, size),
+       positionMatches(currentPosition, positionForActualSize(currentSize)) {
+      completion?()
+      return
     }
+
+    let restore = suspendEnhancedUserInterface()
+    setSizeAndPosition(size, positionForActualSize: positionForActualSize, remainingAttempts: 5) {
+      restore?()
+      completion?()
+    }
+  }
+
+  private func setSizeAndPosition(
+    _ size: CGSize,
+    positionForActualSize: @escaping (CGSize) -> CGPoint,
+    remainingAttempts: Int,
+    completion: @escaping () -> Void
+  ) {
+    setSize(size)
+    DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.1) {
+      let actualSize = self.getSize() ?? size
+      let position = positionForActualSize(actualSize)
+      self.setPosition(position)
+
+      DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.1) {
+        if let currentSize = self.getSize(), let currentPosition = self.getPosition(),
+           self.sizeMatches(currentSize, size),
+           self.positionMatches(currentPosition, position) {
+          completion()
+          return
+        }
+
+        guard remainingAttempts > 1 else {
+          completion()
+          return
+        }
+        self.setSizeAndPosition(
+          size,
+          positionForActualSize: positionForActualSize,
+          remainingAttempts: remainingAttempts - 1,
+          completion: completion
+        )
+      }
+    }
+  }
+
+  private func sizeMatches(_ size: CGSize, _ target: CGSize) -> Bool {
+    abs(size.width - target.width) <= 1 && abs(size.height - target.height) <= 1
+  }
+
+  private func positionMatches(_ position: CGPoint, _ target: CGPoint) -> Bool {
+    abs(position.x - target.x) <= 1 && abs(position.y - target.y) <= 1
   }
 
   func getSize() -> CGSize? {

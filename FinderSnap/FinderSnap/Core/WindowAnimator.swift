@@ -22,6 +22,7 @@ final class WindowAnimator {
   private let animationQueue = DispatchQueue(label: "com.lzhlovesjyq.FinderSnap.WindowAnimator")
   private var timer: DispatchSourceTimer?
   private var startTime: CFTimeInterval = 0
+  private var restoreEnhancedUserInterface: (() -> Void)?
   private var retainedSelf: Unmanaged<WindowAnimator>?
 
   // MARK: - Initialization
@@ -44,10 +45,13 @@ final class WindowAnimator {
 
   func start() {
     guard timer == nil else { return }
+    guard startFrame != targetFrame else {
+      applyFinalFrame()
+      return
+    }
 
+    restoreEnhancedUserInterface = window.suspendEnhancedUserInterface()
     startTime = CACurrentMediaTime()
-
-    // Retain self for the duration of the animation
     retainedSelf = Unmanaged.passRetained(self)
 
     let timer = DispatchSource.makeTimerSource(queue: animationQueue)
@@ -67,8 +71,8 @@ private extension WindowAnimator {
     let elapsed = CACurrentMediaTime() - startTime
     let progress = min(elapsed / duration, 1.0)
     let easedProgress = easeOutCubic(progress)
-
     let interpolatedFrame = interpolateFrame(progress: easedProgress)
+
     window.setSize(interpolatedFrame.size)
     window.setPosition(interpolatedFrame.origin)
 
@@ -82,17 +86,16 @@ private extension WindowAnimator {
 
     timer.cancel()
     self.timer = nil
-
-    // Ensure final frame is exact
     applyFinalFrame()
-
-    // Release the retained self to allow deallocation
-    retainedSelf?.release()
-    retainedSelf = nil
   }
 
   func applyFinalFrame() {
-    window.setSizeAndPosition(targetFrame.size, positionForActualSize: finalPosition)
+    window.setSizeAndPosition(targetFrame.size, positionForActualSize: finalPosition) { [weak self] in
+      self?.restoreEnhancedUserInterface?()
+      self?.restoreEnhancedUserInterface = nil
+      self?.retainedSelf?.release()
+      self?.retainedSelf = nil
+    }
   }
 }
 

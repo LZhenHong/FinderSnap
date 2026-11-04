@@ -45,7 +45,7 @@ Source files are in `FinderSnap/FinderSnap/FinderSnap/`:
 
 - **WindowFixer.swift** - Generic AXObserver-based window monitor; watches for `kAXWindowCreatedNotification` on any app by bundle ID
 - **FinderWindowFixer.swift** - Finder-specific singleton; determines which windows to resize (excludes Quick Look and DMG windows) and calculates target frames
-- **WindowAnimator.swift** - CVDisplayLink-based animator for smooth window transitions with easeOutCubic easing
+- **WindowAnimator.swift** - Dispatch-timer animator with simultaneous position/size updates and easeOutCubic easing; temporarily suspends `AXEnhancedUserInterface` during frame adjustments
 - **AXUtils.swift** - Accessibility permission checking and status publishing via Combine
 - **UpdateChecker.swift** - GitHub release checker with localized changelog support; fetches releases from GitHub API, compares semantic versions, downloads localized `CHANGELOG.<lang>.md` assets
 - **GitHubRelease.swift** - GitHub API response models and `SemanticVersion` type for version comparison (handles prerelease tags like `-beta`, `-rc`)
@@ -95,3 +95,7 @@ Supports English, Simplified Chinese (zh-Hans), and Traditional Chinese (zh-Hant
 ## Design Context
 
 See [docs/design-context.md](docs/design-context.md) for full design principles, user profile, brand personality, and aesthetic direction.
+
+## Window Animation Research
+
+See [docs/window-animation.md](docs/window-animation.md) for the `AXEnhancedUserInterface` evidence, system-version analysis, implementation strategy, and verification results.
