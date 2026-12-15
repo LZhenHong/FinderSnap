@@ -5,12 +5,13 @@
 #   DEEPSEEK_BASE_URL - Optional (default: https://api.deepseek.com)
 #   DEEPSEEK_MODEL    - Optional (default: deepseek-chat)
 
-.PHONY: help changelog changelog-diff build notarize tag homebrew release clean
+.PHONY: help changelog changelog-diff test build notarize tag homebrew release clean
 
 help:
 	@echo "Usage:"
 	@echo "  make changelog              Generate changelog from git log"
 	@echo "  make changelog-diff         Generate changelog from git diff"
+	@echo "  make test                   Run automated regression tests"
 	@echo "  make build                  Build and package app (ad-hoc signed)"
 	@echo "  make notarize               Build, notarize and package app (Developer ID)"
 	@echo "  make tag                    Create git tag"
@@ -23,6 +24,9 @@ changelog:
 
 changelog-diff:
 	@bash scripts/changelog.sh --diff
+
+test:
+	@bash scripts/test.sh
 
 build:
 	@bash scripts/build.sh
